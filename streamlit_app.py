@@ -597,26 +597,46 @@ if check_password():
         # --- TAB 1: WORKLIFT ---
         with tab_wl:
             wl_opciones = list(wl_creds_dict.keys())
-            sel_wl = st.selectbox("Perfil WL", wl_opciones + ["➕ Nueva Credencial..."] if wl_opciones else ["➕ Nueva Credencial..."], key="dialog_sel_wl")
+            wl_opts_all = wl_opciones + ["➕ Nueva Credencial..."] if wl_opciones else ["➕ Nueva Credencial..."]
+            wl_activo = st.session_state.get("wl_user", "")
+            wl_idx = wl_opts_all.index(wl_activo) if wl_activo in wl_opts_all else 0
+            sel_wl = st.selectbox("Perfil WL", wl_opts_all, index=wl_idx, key="dialog_sel_wl")
             is_new_wl = (sel_wl == "➕ Nueva Credencial...")
-            wl_u = st.text_input("Usuario WL", value="" if is_new_wl else sel_wl, key="dialog_wl_u", disabled=not is_new_wl)
-            wl_p = st.text_input("Contraseña WL", value="" if is_new_wl else wl_creds_dict.get(sel_wl, ""), type="password", key="dialog_wl_p")
-            if st.button("💾 Guardar Credencial WL", key="dialog_btn_wl", use_container_width=True):
-                if not wl_u or not wl_p:
+            if not is_new_wl and sel_wl == wl_activo:
+                st.caption("✅ **Credencial activa actualmente para las búsquedas en Worklift.**")
+            wl_u = st.text_input("Usuario WL", value="" if is_new_wl else sel_wl, key=f"dialog_wl_u_{sel_wl}", disabled=not is_new_wl)
+            wl_p = st.text_input("Contraseña WL", value="" if is_new_wl else wl_creds_dict.get(sel_wl, ""), type="password", key=f"dialog_wl_p_{sel_wl}")
+            if not is_new_wl:
+                c_wl_use, c_wl_save = st.columns(2)
+                if c_wl_use.button("✅ Usar esta credencial", key="dialog_use_wl", use_container_width=True, type="primary"):
+                    st.session_state["wl_user"] = sel_wl
+                    st.session_state["wl_pw"] = wl_creds_dict.get(sel_wl, wl_p)
+                    st.session_state["_pending_sb_wl"] = sel_wl
+                    st.success(f"Credencial activa cambiada a {sel_wl}.")
+                    st.rerun()
+                btn_save_wl = c_wl_save.button("💾 Guardar cambios", key="dialog_btn_wl", use_container_width=True)
+            else:
+                btn_save_wl = st.button("💾 Guardar y Activar Credencial WL", key="dialog_btn_wl", use_container_width=True, type="primary")
+
+            if btn_save_wl:
+                wl_u_clean = (wl_u or "").strip()
+                wl_p_clean = (wl_p or "").strip()
+                if not wl_u_clean or not wl_p_clean:
                     st.error("Debes ingresar un usuario y contraseña.")
                 elif supabase:
                     try:
-                        sitio_val = f"WL_{st.session_state.get('logged_user', '')}_{wl_u}"
+                        sitio_val = f"WL_{st.session_state.get('logged_user', '')}_{wl_u_clean}"
                         res_wl = supabase.table("credenciales_sitios").select("id").eq("sitio", sitio_val).execute()
                         if res_wl.data:
-                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(wl_u), "pass_enc": encriptar(wl_p)}).eq("sitio", sitio_val).execute()
+                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(wl_u_clean), "pass_enc": encriptar(wl_p_clean)}).eq("sitio", sitio_val).execute()
                         else:
-                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(wl_u), "pass_enc": encriptar(wl_p)}).execute()
-                        wl_creds_dict[wl_u] = wl_p
+                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(wl_u_clean), "pass_enc": encriptar(wl_p_clean)}).execute()
+                        wl_creds_dict[wl_u_clean] = wl_p_clean
                         st.session_state["wl_creds_dict"] = wl_creds_dict
-                        st.session_state["wl_user"] = wl_u
-                        st.session_state["wl_pw"] = wl_p
-                        st.success("Credencial de Worklift guardada exitosamente.")
+                        st.session_state["wl_user"] = wl_u_clean
+                        st.session_state["wl_pw"] = wl_p_clean
+                        st.session_state["_pending_sb_wl"] = wl_u_clean
+                        st.success(f"Credencial de Worklift ({wl_u_clean}) guardada y activada.")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Error: {e}")
@@ -624,26 +644,46 @@ if check_password():
         # --- TAB 2: BUREAU VERITAS ---
         with tab_bv:
             bv_opciones = list(bv_creds_dict.keys())
-            sel_bv = st.selectbox("Perfil BV", bv_opciones + ["➕ Nueva Credencial..."] if bv_opciones else ["➕ Nueva Credencial..."], key="dialog_sel_bv")
+            bv_opts_all = bv_opciones + ["➕ Nueva Credencial..."] if bv_opciones else ["➕ Nueva Credencial..."]
+            bv_activo = st.session_state.get("bv_user", "")
+            bv_idx = bv_opts_all.index(bv_activo) if bv_activo in bv_opts_all else 0
+            sel_bv = st.selectbox("Perfil BV", bv_opts_all, index=bv_idx, key="dialog_sel_bv")
             is_new_bv = (sel_bv == "➕ Nueva Credencial...")
-            bv_u = st.text_input("Usuario BV", value="" if is_new_bv else sel_bv, key="dialog_bv_u", disabled=not is_new_bv)
-            bv_p = st.text_input("Contraseña BV", value="" if is_new_bv else bv_creds_dict.get(sel_bv, ""), type="password", key="dialog_bv_p")
-            if st.button("💾 Guardar Credencial BV", key="dialog_btn_bv", use_container_width=True):
-                if not bv_u or not bv_p:
+            if not is_new_bv and sel_bv == bv_activo:
+                st.caption("✅ **Credencial activa actualmente para Bureau Veritas.**")
+            bv_u = st.text_input("Usuario BV", value="" if is_new_bv else sel_bv, key=f"dialog_bv_u_{sel_bv}", disabled=not is_new_bv)
+            bv_p = st.text_input("Contraseña BV", value="" if is_new_bv else bv_creds_dict.get(sel_bv, ""), type="password", key=f"dialog_bv_p_{sel_bv}")
+            if not is_new_bv:
+                c_bv_use, c_bv_save = st.columns(2)
+                if c_bv_use.button("✅ Usar esta credencial", key="dialog_use_bv", use_container_width=True, type="primary"):
+                    st.session_state["bv_user"] = sel_bv
+                    st.session_state["bv_pw"] = bv_creds_dict.get(sel_bv, bv_p)
+                    st.session_state["_pending_sb_bv"] = sel_bv
+                    st.success(f"Credencial activa de BV cambiada a {sel_bv}.")
+                    st.rerun()
+                btn_save_bv = c_bv_save.button("💾 Guardar cambios", key="dialog_btn_bv", use_container_width=True)
+            else:
+                btn_save_bv = st.button("💾 Guardar y Activar Credencial BV", key="dialog_btn_bv", use_container_width=True, type="primary")
+
+            if btn_save_bv:
+                bv_u_clean = (bv_u or "").strip()
+                bv_p_clean = (bv_p or "").strip()
+                if not bv_u_clean or not bv_p_clean:
                     st.error("Debes ingresar un usuario y contraseña.")
                 elif supabase:
                     try:
-                        sitio_val = f"BV_{st.session_state.get('logged_user', '')}_{bv_u}"
+                        sitio_val = f"BV_{st.session_state.get('logged_user', '')}_{bv_u_clean}"
                         res_bv = supabase.table("credenciales_sitios").select("id").eq("sitio", sitio_val).execute()
                         if res_bv.data:
-                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(bv_u), "pass_enc": encriptar(bv_p)}).eq("sitio", sitio_val).execute()
+                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(bv_u_clean), "pass_enc": encriptar(bv_p_clean)}).eq("sitio", sitio_val).execute()
                         else:
-                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(bv_u), "pass_enc": encriptar(bv_p)}).execute()
-                        bv_creds_dict[bv_u] = bv_p
+                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(bv_u_clean), "pass_enc": encriptar(bv_p_clean)}).execute()
+                        bv_creds_dict[bv_u_clean] = bv_p_clean
                         st.session_state["bv_creds_dict"] = bv_creds_dict
-                        st.session_state["bv_user"] = bv_u
-                        st.session_state["bv_pw"] = bv_p
-                        st.success("Credencial de Bureau Veritas guardada exitosamente.")
+                        st.session_state["bv_user"] = bv_u_clean
+                        st.session_state["bv_pw"] = bv_p_clean
+                        st.session_state["_pending_sb_bv"] = bv_u_clean
+                        st.success(f"Credencial de Bureau Veritas ({bv_u_clean}) guardada y activada.")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Error: {e}")
@@ -651,28 +691,44 @@ if check_password():
         # --- TAB 3: LENOR ---
         with tab_lenor:
             lenor_opciones = list(lenor_creds_dict.keys())
-            sel_lenor = st.selectbox("Perfil Lenor", lenor_opciones + ["➕ Nueva Credencial..."] if lenor_opciones else ["➕ Nueva Credencial..."], key="dialog_sel_lenor")
+            lenor_opts_all = lenor_opciones + ["➕ Nueva Credencial..."] if lenor_opciones else ["➕ Nueva Credencial..."]
+            lenor_activo = st.session_state.get("lenor_user", "")
+            lenor_idx = lenor_opts_all.index(lenor_activo) if lenor_activo in lenor_opts_all else 0
+            sel_lenor = st.selectbox("Perfil Lenor", lenor_opts_all, index=lenor_idx, key="dialog_sel_lenor")
             is_new_lenor = (sel_lenor == "➕ Nueva Credencial...")
             def_lenor_u = st.session_state.get("lenor_user", "ingresosnqn@sullair.com.ar")
             def_lenor_p = st.session_state.get("lenor_pw", "Sullair2025")
-            lenor_u = st.text_input("Usuario / Correo Lenor", value=def_lenor_u if is_new_lenor else sel_lenor, key="dialog_lenor_u")
-            lenor_p = st.text_input("Contraseña Lenor", value=def_lenor_p if is_new_lenor else lenor_creds_dict.get(sel_lenor, ""), type="password", key="dialog_lenor_p")
-            if st.button("💾 Guardar Credencial Lenor", key="dialog_btn_lenor", use_container_width=True):
-                if not lenor_u or not lenor_p:
+            lenor_u = st.text_input("Usuario / Correo Lenor", value=def_lenor_u if is_new_lenor else sel_lenor, key=f"dialog_lenor_u_{sel_lenor}")
+            lenor_p = st.text_input("Contraseña Lenor", value=def_lenor_p if is_new_lenor else lenor_creds_dict.get(sel_lenor, ""), type="password", key=f"dialog_lenor_p_{sel_lenor}")
+            if not is_new_lenor:
+                c_ln_use, c_ln_save = st.columns(2)
+                if c_ln_use.button("✅ Usar esta credencial", key="dialog_use_lenor", use_container_width=True, type="primary"):
+                    st.session_state["lenor_user"] = sel_lenor
+                    st.session_state["lenor_pw"] = lenor_creds_dict.get(sel_lenor, lenor_p)
+                    st.success(f"Credencial activa de Lenor cambiada a {sel_lenor}.")
+                    st.rerun()
+                btn_save_lenor = c_ln_save.button("💾 Guardar cambios", key="dialog_btn_lenor", use_container_width=True)
+            else:
+                btn_save_lenor = st.button("💾 Guardar y Activar Credencial Lenor", key="dialog_btn_lenor", use_container_width=True, type="primary")
+
+            if btn_save_lenor:
+                lenor_u_clean = (lenor_u or "").strip()
+                lenor_p_clean = (lenor_p or "").strip()
+                if not lenor_u_clean or not lenor_p_clean:
                     st.error("Debes ingresar un usuario y contraseña.")
                 elif supabase:
                     try:
-                        sitio_val = f"LENOR_{st.session_state.get('logged_user', '')}_{lenor_u}"
+                        sitio_val = f"LENOR_{st.session_state.get('logged_user', '')}_{lenor_u_clean}"
                         res_lenor = supabase.table("credenciales_sitios").select("id").eq("sitio", sitio_val).execute()
                         if res_lenor.data:
-                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(lenor_u), "pass_enc": encriptar(lenor_p)}).eq("sitio", sitio_val).execute()
+                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(lenor_u_clean), "pass_enc": encriptar(lenor_p_clean)}).eq("sitio", sitio_val).execute()
                         else:
-                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(lenor_u), "pass_enc": encriptar(lenor_p)}).execute()
-                        lenor_creds_dict[lenor_u] = lenor_p
+                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(lenor_u_clean), "pass_enc": encriptar(lenor_p_clean)}).execute()
+                        lenor_creds_dict[lenor_u_clean] = lenor_p_clean
                         st.session_state["lenor_creds_dict"] = lenor_creds_dict
-                        st.session_state["lenor_user"] = lenor_u
-                        st.session_state["lenor_pw"] = lenor_p
-                        st.success("Credencial de Lenor guardada exitosamente.")
+                        st.session_state["lenor_user"] = lenor_u_clean
+                        st.session_state["lenor_pw"] = lenor_p_clean
+                        st.success("Credencial de Lenor guardada y activada.")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Error: {e}")
@@ -681,26 +737,42 @@ if check_password():
         with tab_sp:
             st.info("🔐 **Sesión Corporativa Central:** SharePoint utiliza la autenticación persistente compartida para todo el equipo. No es obligatorio configurar una cuenta individual.")
             sp_opciones = list(sp_creds_dict.keys())
-            sel_sp = st.selectbox("Perfil SharePoint", sp_opciones + ["➕ Nueva Credencial..."] if sp_opciones else ["➕ Nueva Credencial..."], key="dialog_sel_sp")
+            sp_opts_all = sp_opciones + ["➕ Nueva Credencial..."] if sp_opciones else ["➕ Nueva Credencial..."]
+            sp_activo = st.session_state.get("sp_user", "")
+            sp_idx = sp_opts_all.index(sp_activo) if sp_activo in sp_opts_all else 0
+            sel_sp = st.selectbox("Perfil SharePoint", sp_opts_all, index=sp_idx, key="dialog_sel_sp")
             is_new_sp = (sel_sp == "➕ Nueva Credencial...")
-            sp_u = st.text_input("Correo M365", value="" if is_new_sp else sel_sp, key="dialog_sp_u", disabled=not is_new_sp)
-            sp_p = st.text_input("Contraseña M365", value="" if is_new_sp else sp_creds_dict.get(sel_sp, ""), type="password", key="dialog_sp_p")
-            if st.button("💾 Guardar Credencial SharePoint", key="dialog_btn_sp", use_container_width=True):
-                if not sp_u or not sp_p:
+            sp_u = st.text_input("Correo M365", value="" if is_new_sp else sel_sp, key=f"dialog_sp_u_{sel_sp}", disabled=not is_new_sp)
+            sp_p = st.text_input("Contraseña M365", value="" if is_new_sp else sp_creds_dict.get(sel_sp, ""), type="password", key=f"dialog_sp_p_{sel_sp}")
+            if not is_new_sp:
+                c_sp_use, c_sp_save = st.columns(2)
+                if c_sp_use.button("✅ Usar esta credencial", key="dialog_use_sp", use_container_width=True, type="primary"):
+                    st.session_state["sp_user"] = sel_sp
+                    st.session_state["sp_pw"] = sp_creds_dict.get(sel_sp, sp_p)
+                    st.success(f"Credencial activa de SharePoint cambiada a {sel_sp}.")
+                    st.rerun()
+                btn_save_sp = c_sp_save.button("💾 Guardar cambios", key="dialog_btn_sp", use_container_width=True)
+            else:
+                btn_save_sp = st.button("💾 Guardar Credencial SharePoint", key="dialog_btn_sp", use_container_width=True, type="primary")
+
+            if btn_save_sp:
+                sp_u_clean = (sp_u or "").strip()
+                sp_p_clean = (sp_p or "").strip()
+                if not sp_u_clean or not sp_p_clean:
                     st.error("Debes ingresar tu correo y contraseña corporativa.")
                 elif supabase:
                     try:
-                        sitio_val = f"SP_{st.session_state.get('logged_user', '')}_{sp_u}"
+                        sitio_val = f"SP_{st.session_state.get('logged_user', '')}_{sp_u_clean}"
                         res_sp = supabase.table("credenciales_sitios").select("id").eq("sitio", sitio_val).execute()
                         if res_sp.data:
-                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(sp_u), "pass_enc": encriptar(sp_p)}).eq("sitio", sitio_val).execute()
+                            supabase.table("credenciales_sitios").update({"user_enc": encriptar(sp_u_clean), "pass_enc": encriptar(sp_p_clean)}).eq("sitio", sitio_val).execute()
                         else:
-                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(sp_u), "pass_enc": encriptar(sp_p)}).execute()
-                        sp_creds_dict[sp_u] = sp_p
+                            supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(sp_u_clean), "pass_enc": encriptar(sp_p_clean)}).execute()
+                        sp_creds_dict[sp_u_clean] = sp_p_clean
                         st.session_state["sp_creds_dict"] = sp_creds_dict
-                        st.session_state["sp_user"] = sp_u
-                        st.session_state["sp_pw"] = sp_p
-                        st.success("Credencial de SharePoint guardada exitosamente.")
+                        st.session_state["sp_user"] = sp_u_clean
+                        st.session_state["sp_pw"] = sp_p_clean
+                        st.success("Credencial de SharePoint guardada y activada.")
                         st.rerun()
                     except Exception as e:
                         st.error(f"Error: {e}")
@@ -717,13 +789,42 @@ if check_password():
         
         st.markdown("---")
         st.markdown("### 🔑 Conexiones de Sitios")
-        wl_u = st.session_state.get("wl_user", "")
-        bv_u = st.session_state.get("bv_user", "")
+        wl_creds_sb = st.session_state.get("wl_creds_dict", {})
+        bv_creds_sb = st.session_state.get("bv_creds_dict", {})
+        is_exec_sb = st.session_state.get("ejecutando", False)
+
+        # Selector rápido en Sidebar si hay múltiples credenciales de Worklift
+        if len(wl_creds_sb) > 1:
+            wl_keys_sb = list(wl_creds_sb.keys())
+            if st.session_state.get("_pending_sb_wl") in wl_keys_sb:
+                st.session_state["sb_sel_wl"] = st.session_state.pop("_pending_sb_wl")
+            wl_act_sb = st.session_state.get("wl_user", wl_keys_sb[0])
+            wl_idx_sb = wl_keys_sb.index(wl_act_sb) if wl_act_sb in wl_keys_sb else 0
+            wl_elegido = st.selectbox("🟢 Worklift activo", wl_keys_sb, index=wl_idx_sb, key="sb_sel_wl", disabled=is_exec_sb)
+            if not is_exec_sb and wl_elegido in wl_creds_sb:
+                st.session_state["wl_user"] = wl_elegido
+                st.session_state["wl_pw"] = wl_creds_sb[wl_elegido]
+        else:
+            wl_u = st.session_state.get("wl_user", "")
+            st.caption(f"{'🟢' if wl_u else '⚪'} Worklift: `{wl_u or 'No configurado'}`")
+
+        # Selector rápido en Sidebar si hay múltiples credenciales de Bureau Veritas
+        if len(bv_creds_sb) > 1:
+            bv_keys_sb = list(bv_creds_sb.keys())
+            if st.session_state.get("_pending_sb_bv") in bv_keys_sb:
+                st.session_state["sb_sel_bv"] = st.session_state.pop("_pending_sb_bv")
+            bv_act_sb = st.session_state.get("bv_user", bv_keys_sb[0])
+            bv_idx_sb = bv_keys_sb.index(bv_act_sb) if bv_act_sb in bv_keys_sb else 0
+            bv_elegido = st.selectbox("🟢 Bureau Veritas activo", bv_keys_sb, index=bv_idx_sb, key="sb_sel_bv", disabled=is_exec_sb)
+            if not is_exec_sb and bv_elegido in bv_creds_sb:
+                st.session_state["bv_user"] = bv_elegido
+                st.session_state["bv_pw"] = bv_creds_sb[bv_elegido]
+        else:
+            bv_u = st.session_state.get("bv_user", "")
+            st.caption(f"{'🟢' if bv_u else '⚪'} Bureau Veritas: `{bv_u or 'No configurado'}`")
+
         lenor_u = st.session_state.get("lenor_user", "")
         sp_u = st.session_state.get("sp_user", "")
-        
-        st.caption(f"{'🟢' if wl_u else '⚪'} Worklift: `{wl_u or 'No configurado'}`")
-        st.caption(f"{'🟢' if bv_u else '⚪'} Bureau Veritas: `{bv_u or 'No configurado'}`")
         st.caption(f"{'🟢' if lenor_u else '⚪'} Lenor: `{lenor_u or 'ingresosnqn@sullair.com.ar'}`")
         st.caption(f"{'🟢' if sp_u or os.path.exists(STORAGE_STATE_PATH) else '⚪'} SharePoint: `{sp_u or ('Sesión Corporativa Persistente' if os.path.exists(STORAGE_STATE_PATH) else 'No configurado')}`")
         
@@ -807,6 +908,7 @@ if check_password():
                         import io
                         buf = io.BytesIO()
                         paste_result.image_data.save(buf, format="PNG")
+                        buf.seek(0)
                         buf.name = "pasted_image.png"
                         buf.type = "image/png"
                         buf.size = len(buf.getvalue())
@@ -1074,6 +1176,7 @@ if check_password():
                 exito_wl_login = False
                 error_wl = ""
                 if wl_usr and wl_pass and browser_shared:
+                    log_dbg(f"[Worklift] Credencial seleccionada: '{wl_usr}'")
                     bot, exito_wl_login, error_wl = conectar_con_reintentos(
                         "Worklift",
                         lambda: WLHopperBot(headless=True),
