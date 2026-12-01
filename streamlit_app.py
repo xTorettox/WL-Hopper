@@ -383,27 +383,38 @@ if check_password():
             with col_sel_wl:
                 wl_opciones = list(wl_creds_dict.keys())
                 if wl_opciones:
-                    sel_wl = st.selectbox("Perfil WL", wl_opciones + ["➕ Nueva Credencial..."], key="sel_wl_real", disabled=is_exec)
+                    wl_opts_all = wl_opciones + ["➕ Nueva Credencial..."]
+                    if st.session_state.get("_pending_sel_wl") in wl_opts_all:
+                        st.session_state["sel_wl_real"] = st.session_state.pop("_pending_sel_wl")
+                    wl_act = st.session_state.get("wl_user", wl_opciones[0])
+                    wl_idx = wl_opts_all.index(wl_act) if wl_act in wl_opts_all else 0
+                    sel_wl = st.selectbox("Perfil WL", wl_opts_all, index=wl_idx, key="sel_wl_real", disabled=is_exec)
                 else:
                     sel_empty_wl = st.selectbox("Perfil WL", ["No hay credenciales almacenadas", "➕ Nueva Credencial..."], key="sel_wl_empty", disabled=is_exec)
                     sel_wl = "➕ Nueva Credencial..." if sel_empty_wl == "➕ Nueva Credencial..." else ""
             
             is_new_wl = (sel_wl == "➕ Nueva Credencial...") or (not wl_opciones and sel_wl == "")
-            wl_u = st.text_input("Usuario WL", value="" if is_new_wl else sel_wl, key="inp_wl_u", disabled=is_exec or not is_new_wl)
-            wl_p = st.text_input("Contraseña WL", value="" if is_new_wl else wl_creds_dict.get(sel_wl, ""), type="password", key="inp_wl_p", disabled=is_exec)
+            wl_u = st.text_input("Usuario WL", value="" if is_new_wl else sel_wl, key=f"inp_wl_u_{sel_wl}", disabled=is_exec or not is_new_wl)
+            wl_p = st.text_input("Contraseña WL", value="" if is_new_wl else wl_creds_dict.get(sel_wl, ""), type="password", key=f"inp_wl_p_{sel_wl}", disabled=is_exec)
             
             if st.button("💾 Guardar WL", use_container_width=True, disabled=is_exec):
-                if not wl_u or not wl_p:
+                wl_u_clean = (wl_u or "").strip()
+                wl_p_clean = (wl_p or "").strip()
+                if not wl_u_clean or not wl_p_clean:
                     st.error("Debes ingresar un usuario y contraseña.")
                 elif supabase:
                     try:
-                        sitio_val = f"WL_{st.session_state.get('logged_user', '')}_{wl_u}"
+                        sitio_val = f"WL_{st.session_state.get('logged_user', '')}_{wl_u_clean}"
                         res_wl = supabase.table("credenciales_sitios").select("id").eq("sitio", sitio_val).execute()
-                        if res_wl.data: supabase.table("credenciales_sitios").update({"user_enc": encriptar(wl_u), "pass_enc": encriptar(wl_p)}).eq("sitio", sitio_val).execute()
-                        else: supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(wl_u), "pass_enc": encriptar(wl_p)}).execute()
-                        wl_creds_dict[wl_u] = wl_p
+                        if res_wl.data: supabase.table("credenciales_sitios").update({"user_enc": encriptar(wl_u_clean), "pass_enc": encriptar(wl_p_clean)}).eq("sitio", sitio_val).execute()
+                        else: supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(wl_u_clean), "pass_enc": encriptar(wl_p_clean)}).execute()
+                        wl_creds_dict[wl_u_clean] = wl_p_clean
                         st.session_state["wl_creds_dict"] = wl_creds_dict
-                        st.success("Guardado en Worklift")
+                        st.session_state["wl_user"] = wl_u_clean
+                        st.session_state["wl_pw"] = wl_p_clean
+                        st.session_state["_pending_sel_wl"] = wl_u_clean
+                        st.success(f"Guardado y activado en Worklift ({wl_u_clean})")
+                        st.rerun()
                     except Exception as e: st.error(f"Error: {e}")
 
         # --- COLUMNA 2: BUREAU VERITAS ---
@@ -422,36 +433,57 @@ if check_password():
             with col_sel_bv:
                 bv_opciones = list(bv_creds_dict.keys())
                 if bv_opciones:
-                    sel_bv = st.selectbox("Perfil BV", bv_opciones + ["➕ Nueva Credencial..."], key="sel_bv_real", disabled=is_exec)
+                    bv_opts_all = bv_opciones + ["➕ Nueva Credencial..."]
+                    if st.session_state.get("_pending_sel_bv") in bv_opts_all:
+                        st.session_state["sel_bv_real"] = st.session_state.pop("_pending_sel_bv")
+                    bv_act = st.session_state.get("bv_user", bv_opciones[0])
+                    bv_idx = bv_opts_all.index(bv_act) if bv_act in bv_opts_all else 0
+                    sel_bv = st.selectbox("Perfil BV", bv_opts_all, index=bv_idx, key="sel_bv_real", disabled=is_exec)
                 else:
                     sel_empty_bv = st.selectbox("Perfil BV", ["No hay credenciales almacenadas", "➕ Nueva Credencial..."], key="sel_bv_empty", disabled=is_exec)
                     sel_bv = "➕ Nueva Credencial..." if sel_empty_bv == "➕ Nueva Credencial..." else ""
             
             is_new_bv = (sel_bv == "➕ Nueva Credencial...") or (not bv_opciones and sel_bv == "")
-            bv_u = st.text_input("Usuario BV", value="" if is_new_bv else sel_bv, key="inp_bv_u", disabled=is_exec or not is_new_bv)
-            bv_p = st.text_input("Contraseña BV", value="" if is_new_bv else bv_creds_dict.get(sel_bv, ""), type="password", key="inp_bv_p", disabled=is_exec)
+            bv_u = st.text_input("Usuario BV", value="" if is_new_bv else sel_bv, key=f"inp_bv_u_{sel_bv}", disabled=is_exec or not is_new_bv)
+            bv_p = st.text_input("Contraseña BV", value="" if is_new_bv else bv_creds_dict.get(sel_bv, ""), type="password", key=f"inp_bv_p_{sel_bv}", disabled=is_exec)
             
             if st.button("💾 Guardar BV", use_container_width=True, disabled=is_exec):
-                if not bv_u or not bv_p:
+                bv_u_clean = (bv_u or "").strip()
+                bv_p_clean = (bv_p or "").strip()
+                if not bv_u_clean or not bv_p_clean:
                     st.error("Debes ingresar un usuario y contraseña.")
                 elif supabase:
                     try:
-                        sitio_val = f"BV_{st.session_state.get('logged_user', '')}_{bv_u}"
+                        sitio_val = f"BV_{st.session_state.get('logged_user', '')}_{bv_u_clean}"
                         res_bv = supabase.table("credenciales_sitios").select("id").eq("sitio", sitio_val).execute()
-                        if res_bv.data: supabase.table("credenciales_sitios").update({"user_enc": encriptar(bv_u), "pass_enc": encriptar(bv_p)}).eq("sitio", sitio_val).execute()
-                        else: supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(bv_u), "pass_enc": encriptar(bv_p)}).execute()
-                        bv_creds_dict[bv_u] = bv_p
+                        if res_bv.data: supabase.table("credenciales_sitios").update({"user_enc": encriptar(bv_u_clean), "pass_enc": encriptar(bv_p_clean)}).eq("sitio", sitio_val).execute()
+                        else: supabase.table("credenciales_sitios").insert({"usuario_app": st.session_state.get('logged_user', ''), "sitio": sitio_val, "user_enc": encriptar(bv_u_clean), "pass_enc": encriptar(bv_p_clean)}).execute()
+                        bv_creds_dict[bv_u_clean] = bv_p_clean
                         st.session_state["bv_creds_dict"] = bv_creds_dict
-                        st.success("Guardado en Bureau Veritas")
+                        st.session_state["bv_user"] = bv_u_clean
+                        st.session_state["bv_pw"] = bv_p_clean
+                        st.session_state["_pending_sel_bv"] = bv_u_clean
+                        st.success(f"Guardado y activado en Bureau Veritas ({bv_u_clean})")
+                        st.rerun()
                     except Exception as e: st.error(f"Error: {e}")
 
     # Fin box credenciales
         
         # Synchronize selection with session state for bot execution
-        st.session_state["wl_user"] = wl_u if is_new_wl else sel_wl
-        st.session_state["wl_pw"] = wl_p if is_new_wl else wl_creds_dict.get(sel_wl, "")
-        st.session_state["bv_user"] = bv_u if is_new_bv else sel_bv
-        st.session_state["bv_pw"] = bv_p if is_new_bv else bv_creds_dict.get(sel_bv, "")
+        if not is_exec:
+            if not is_new_wl and sel_wl in wl_creds_dict:
+                st.session_state["wl_user"] = sel_wl
+                st.session_state["wl_pw"] = wl_creds_dict[sel_wl]
+            elif is_new_wl and wl_u and wl_p:
+                st.session_state["wl_user"] = wl_u.strip()
+                st.session_state["wl_pw"] = wl_p.strip()
+
+            if not is_new_bv and sel_bv in bv_creds_dict:
+                st.session_state["bv_user"] = sel_bv
+                st.session_state["bv_pw"] = bv_creds_dict[sel_bv]
+            elif is_new_bv and bv_u and bv_p:
+                st.session_state["bv_user"] = bv_u.strip()
+                st.session_state["bv_pw"] = bv_p.strip()
     
     col_left, col_right = st.columns([1, 1.2], gap="large")
     
@@ -489,6 +521,7 @@ if check_password():
                         import io
                         buf = io.BytesIO()
                         paste_result.image_data.save(buf, format="PNG")
+                        buf.seek(0)
                         buf.name = "pasted_image.png"
                         buf.type = "image/png"
                         buf.size = len(buf.getvalue())
