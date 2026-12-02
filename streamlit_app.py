@@ -881,14 +881,13 @@ if check_password():
                             dias_str = "sin registro"
                         st.session_state.log_history.append(f"Días de vigencia: {dias_str}")
                         
-                        if res.get('accion_final') != "-":
-                            st.session_state.log_history.append(f"Comentarios: {res.get('accion_final')}")
+                        accion_val = res.get('accion_final')
+                        if accion_val and str(accion_val).strip() not in ["-", "None", "null"]:
+                            st.session_state.log_history.append(f"Comentarios: {accion_val}")
                             
-                        # Conservar advertencias OCR y sugerencias especiales
+                        # Conservar únicamente advertencias OCR del ganador (nunca sugerencias obsoletas de proveedores perdedores)
                         for log_line in res.get('log', []):
-                            if any(log_line.strip().startswith(x) for x in ["⚠️", "🤖", "💡"]):
-                                if log_line.strip().startswith("💡 Sugerencia:") and res.get('accion_final') != "-":
-                                    continue
+                            if any(log_line.strip().startswith(x) for x in ["⚠️", "🤖"]):
                                 st.session_state.log_history.append(f"  {log_line.strip()}")
                                 
                         res_lista.append(res)
