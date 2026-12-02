@@ -186,7 +186,14 @@ class LenorBot:
 
     @staticmethod
     def _extraer_stem_documento(nombre_archivo: str) -> str:
-        """Extrae el identificador numérico común entre CR y TRF (ej. '..._120257CR.pdf' -> '120257')."""
+        """
+        Extrae el identificador numérico común entre Certificado y TRF en ambos formatos de Lenor:
+        - Formato anterior: '..._120257CR.pdf' / '..._120257TRF.pdf' -> '120257'
+        - Formato nuevo:    '..._CERT-120838.pdf' / '..._TRF-120838.pdf' -> '120838'
+        """
+        m_new = re.search(r'(?:CERT|TRF)[-_]([0-9]+)\.pdf$', nombre_archivo, re.IGNORECASE)
+        if m_new:
+            return m_new.group(1)
         m = re.search(r'_([0-9]+)(?:CR|TRF)\.pdf$', nombre_archivo, re.IGNORECASE)
         if m:
             return m.group(1)
@@ -204,34 +211,57 @@ class LenorBot:
     @staticmethod
     def _extraer_links_columna_equipo(tds: List[str]) -> tuple[List[tuple[str, str]], Dict[str, tuple[str, str]]]:
         """
-        Lee ÚNICAMENTE la columna 3 (td[2]: Operador / Equipo), ignora columna 5 (Informe de Ensayo),
-        deduplica por UUID (/DocumentProvider/f/{uuid}) y separa CR.pdf (Certificados) vs TRF.pdf (Informes).
+        Extrae enlaces únicos (deduplicados estrictamente por UUID /DocumentProvider/f/{uuid})
+        desde columna 3 (td[2]: Operador/Equipo) y columna 5 (td[4]: Informe de Ensayo, donde
+        Lenor publica los nuevos Sets cuando td[2] viene vacía).
+        Soporta ambos formatos de nombre:
+        - Certificados: '*CR.pdf' o '*CERT-*.pdf' / '*_CERT*.pdf'
+        - Informes:     '*TRF.pdf' o '*TRF-*.pdf' / '*_TRF*.pdf'
         """
         if len(tds) < 3:
             return [], {}
-        col3_html = tds[2]
-        raw_links = re.findall(
-            r'href="(/LenorMVC/DocumentProvider/f/([a-zA-Z0-9\-]+))"[^>]*>.*?([0-9a-zA-Z_\-]+\.pdf)',
-            col3_html,
-            re.DOTALL | re.IGNORECASE,
-        )
+        bloques_html = [tds[2]]
+        if len(tds) >= 5:
+            bloques_html.append(tds[4])
+        elif len(tds) >= 4:
+            bloques_html.append(tds[3])
+
         seen_uuids = set()
         cr_links: List[tuple[str, str]] = []
         trf_by_stem: Dict[str, tuple[str, str]] = {}
 
-        for link_rel, doc_uuid, nombre_archivo in raw_links:
-            uuid_norm = doc_uuid.lower()
-            if uuid_norm in seen_uuids:
-                continue
-            seen_uuids.add(uuid_norm)
+        for bloque in bloques_html:
+            raw_links = re.findall(
+                r'href="(/LenorMVC/DocumentProvider/f/([a-zA-Z0-9\-]+))"[^>]*>(.*?)</a>',
+                bloque,
+                re.DOTALL | re.IGNORECASE,
+            )
+            for link_rel, doc_uuid, inner_html in raw_links:
+                uuid_norm = doc_uuid.lower()
+                if uuid_norm in seen_uuids:
+                    continue
+                nombre_limpio = re.sub(r'<[^>]+>', '', inner_html).strip()
+                m_pdf = re.search(r'([0-9a-zA-Z_\-\.]+\.pdf)', nombre_limpio, re.IGNORECASE)
+                if not m_pdf:
+                    continue
+                nombre_archivo = m_pdf.group(1)
+                seen_uuids.add(uuid_norm)
 
-            nombre_up = nombre_archivo.upper()
-            if nombre_up.endswith("CR.PDF"):
-                cr_links.append((link_rel, nombre_archivo))
-            elif nombre_up.endswith("TRF.PDF"):
-                stem = LenorBot._extraer_stem_documento(nombre_archivo)
-                if stem and stem not in trf_by_stem:
-                    trf_by_stem[stem] = (link_rel, nombre_archivo)
+                nombre_up = nombre_archivo.upper()
+                es_trf = nombre_up.endswith("TRF.PDF") or ("TRF-" in nombre_up) or ("_TRF" in nombre_up)
+                es_cert = (not es_trf) and (
+                    nombre_up.endswith("CR.PDF")
+                    or ("CERT-" in nombre_up)
+                    or ("_CERT" in nombre_up)
+                    or ("CERTIFICADO" in nombre_up)
+                )
+
+                if es_cert:
+                    cr_links.append((link_rel, nombre_archivo))
+                elif es_trf:
+                    stem = LenorBot._extraer_stem_documento(nombre_archivo)
+                    if stem and stem not in trf_by_stem:
+                        trf_by_stem[stem] = (link_rel, nombre_archivo)
 
         return cr_links, trf_by_stem
 
