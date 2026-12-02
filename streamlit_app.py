@@ -1305,6 +1305,7 @@ if check_password():
                                     res['obs_final'] = bv_res.get('observaciones', '-')
                                     res['accion_final'] = "-"
                                     res['color'] = "VERDE" if bv_res.get('descargado') else "AMARILLO"
+                                    res['log'] = []
                                     if "archivos_descargados" not in res: res["archivos_descargados"] = []
                                     res["archivos_descargados"].extend(bv_res.get("archivos_descargados", []))
                                     for f_path in bv_res.get("archivos_descargados", []):
@@ -1380,6 +1381,8 @@ if check_password():
                                             if obs_bv and gana_bv_inf: res['obs_final'] += f"\nObservaciones BV: {obs_bv}"
                                             res['accion_final'] = "Coordinar recertificación urgente"
 
+                                        if gana_bv_cert or gana_bv_inf:
+                                            res['log'] = []
                                         # Extraer marca y modelo del certificado BV
                                         for f_path in bv_res.get("archivos_descargados", []):
                                             if "Certificado" in f_path:
@@ -1544,6 +1547,7 @@ if check_password():
 
                                     if lenor_res.get("marca"): res["marca"] = lenor_res["marca"]
                                     if lenor_res.get("modelo"): res["modelo"] = lenor_res["modelo"]
+                                    res["log"] = []
 
                                     # Eliminar archivos perdedores de Worklift o BV (lista + barrido de seguridad en disco)
                                     lenor_abs = {os.path.abspath(p) for p in lenor_res.get("archivos_descargados", [])}
@@ -1597,6 +1601,27 @@ if check_password():
                                             except Exception:
                                                 pass
                                 
+                        # --- SEMÁFORO FINAL UNIFICADO (DESPUÉS DE VERIFICAR TODOS LOS PROVEEDORES) ---
+                        v_dt_final = get_dt(res.get('venc'))
+                        hoy_final = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+                        if v_dt_final != datetime.min and res.get('proveedor') in ["Bureau Veritas", "Lenor"]:
+                            dias_f = (v_dt_final - hoy_final).days
+                            if dias_f > 30:
+                                res['status'] = "VIGENTE"
+                                res['color'] = "VERDE"
+                                res['obs_final'] = f"{dias_f} días de vigencia."
+                                res['accion_final'] = "-"
+                            elif 0 <= dias_f <= 30:
+                                res['status'] = "PRÓXIMO A VENCER"
+                                res['color'] = "AMARILLO"
+                                res['obs_final'] = f"{dias_f} días de vigencia."
+                                res['accion_final'] = "Coordinar recertificación"
+                            else:
+                                res['status'] = "VENCIDO"
+                                res['color'] = "ROJO"
+                                res['obs_final'] = f"Último certificado vencido en {res['venc']}."
+                                res['accion_final'] = "Coordinar recertificación urgente"
+
                         # --- IMPRESIÓN DEL LOG LIMPIO PARA EL USUARIO ---
                         if buscar_sp and sp_bot:
                             n_sp_files = len(sp_res.get("archivos_descargados", []))
@@ -1636,11 +1661,9 @@ if check_password():
                         if accion_val and str(accion_val).strip() not in ["-", "None", "null"]:
                             st.session_state.log_history.append(f"Comentarios: {accion_val}")
                             
-                        # Conservar advertencias OCR y sugerencias especiales
+                        # Conservar únicamente advertencias OCR del ganador (nunca sugerencias obsoletas de proveedores perdedores)
                         for log_line in res.get('log', []):
-                            if any(log_line.strip().startswith(x) for x in ["⚠️", "🤖", "💡"]):
-                                if log_line.strip().startswith("💡 Sugerencia:") and accion_val and str(accion_val).strip() not in ["-", "None"]:
-                                    continue
+                            if any(log_line.strip().startswith(x) for x in ["⚠️", "🤖"]):
                                 st.session_state.log_history.append(f"  {log_line.strip()}")
 
                         log_dbg(f"[RESUMEN {int_id}] proveedor={prov_mostrar} | status={res.get('status')} | insp={res.get('insp')} | venc={res.get('venc')} | files_finales={[os.path.basename(p) for p in res.get('archivos_descargados', []) if os.path.exists(p)]}")
