@@ -977,12 +977,23 @@ if check_password():
             st.rerun()
                 
     st.divider()
-    
+
+    # Vista previa editable del Excel + resumen, checklist y vista previa de archivos
+    df_para_excel = st.session_state.df_excel
+    selected_zip_files = None
+    if st.session_state.proceso_completo and st.session_state.df_excel is not None:
+        from preview_panel import render_preview_and_selection_panel
+        df_para_excel, selected_zip_files = render_preview_and_selection_panel(
+            st.session_state.df_excel,
+            temp_dir="descargas_temp"
+        )
+        st.divider()
+
     # Preparar el archivo Excel
     excel_buffer = BytesIO()
-    if st.session_state.proceso_completo and st.session_state.df_excel is not None:
+    if st.session_state.proceso_completo and df_para_excel is not None and not df_para_excel.empty:
         with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
-            st.session_state.df_excel.to_excel(writer, index=False, sheet_name='Reporte')
+            df_para_excel.to_excel(writer, index=False, sheet_name='Reporte')
             
             # Formato Condicional y Ancho de Columnas
             worksheet = writer.sheets['Reporte']
@@ -1178,20 +1189,30 @@ if check_password():
     
     with dcol3:
         z_buf = BytesIO()
+        zip_tiene_archivos = False
         if st.session_state.proceso_completo and st.session_state.hay_archivos:
             with zipfile.ZipFile(z_buf, "a", zipfile.ZIP_DEFLATED, False) as zf:
-                for r, d, files in os.walk("descargas_temp"):
-                    for f in files: zf.write(os.path.join(r, f), f)
+                if selected_zip_files is not None:
+                    for fp in selected_zip_files:
+                        if os.path.isfile(fp):
+                            zf.write(fp, os.path.basename(fp))
+                            zip_tiene_archivos = True
+                else:
+                    for r, d, files in os.walk("descargas_temp"):
+                        for f in files:
+                            zf.write(os.path.join(r, f), f)
+                            zip_tiene_archivos = True
         
         safe_zip = nombre_zip.strip() if nombre_zip.strip() else "certificados"
         if safe_zip.endswith(".xlsx"): safe_zip = safe_zip[:-5]
         if not safe_zip.endswith(".zip"): safe_zip += ".zip"
         
+        zip_label = f"📂 Descargar ZIP ({len(selected_zip_files)} arch.)" if selected_zip_files is not None else "📂 Descargar Archivo ZIP"
         st.download_button(
-            "📂 Descargar Archivo ZIP", 
+            zip_label, 
             data=z_buf.getvalue(), 
             file_name=safe_zip, 
-            disabled=not (st.session_state.proceso_completo and st.session_state.hay_archivos), 
+            disabled=not (st.session_state.proceso_completo and zip_tiene_archivos), 
             use_container_width=True
         )
         
