@@ -285,40 +285,62 @@ class SharePointHopperBot:
 
         log_pasos.append(f"🔍 SharePoint: Buscando documentación para interno {interno_clean}...")
 
-        # 1. BÚSQUEDA DE TÍTULO + CÉDULA
+        # 1. BÚSQUEDA DE TÍTULO + CÉDULA (Prioridad 1: Título/Cédula; Prioridad 2 Fallback: Factura FC)
         if self.cached_titulos_files is None:
             self.cached_titulos_files = self._listar_archivos_carpeta_rest(FOLDER_DOC_TITULOS)
             if not self.cached_titulos_files:
                 self.cached_titulos_files = self._listar_archivos_carpeta_rest(FOLDER_DOC_EQUIPOS)
 
-        encontrado_titulo = False
+        candidatos_prioridad_1 = []
+        candidatos_fallback_fc = []
         for f in (self.cached_titulos_files or []):
             name = f.get("Name", "")
             name_upper = name.upper()
-            if interno_clean in name_upper and ("TITULO" in name_upper or "TÍTULO" in name_upper or "CEDULA" in name_upper or "CÉDULA" in name_upper or "FC" in name_upper):
-                dest = os.path.join(ruta_descargas, name)
-                if not os.path.exists(dest):
-                    descargado = self._descargar_archivo_rest(f.get("ServerRelativeUrl"), dest)
-                else:
-                    descargado = True
+            if interno_clean not in name_upper:
+                continue
+            es_titulo_o_cedula = any(k in name_upper for k in ("TITULO", "TÍTULO", "CEDULA", "CÉDULA"))
+            es_factura = ("FC " in name_upper or name_upper.startswith("FC") or "FACTURA" in name_upper or "_FC" in name_upper or "-FC" in name_upper)
+            if es_titulo_o_cedula:
+                candidatos_prioridad_1.append(f)
+            elif es_factura:
+                candidatos_fallback_fc.append(f)
 
-                if descargado:
-                    res["titulo_cedula"] = True
-                    if dest not in res["archivos_descargados"]:
-                        res["archivos_descargados"].append(dest)
+        # Priorizar estrictamente Título y Cédula; usar FC únicamente si no existe Título/Cédula
+        seleccionados_doc = candidatos_prioridad_1 if candidatos_prioridad_1 else candidatos_fallback_fc[:1]
+        es_fallback_fc = (not candidatos_prioridad_1) and bool(candidatos_fallback_fc)
+
+        encontrado_titulo = False
+        for f in seleccionados_doc:
+            name = f.get("Name", "")
+            dest = os.path.join(ruta_descargas, name)
+            if not os.path.exists(dest):
+                descargado = self._descargar_archivo_rest(f.get("ServerRelativeUrl"), dest)
+            else:
+                descargado = True
+
+            if descargado:
+                res["titulo_cedula"] = True
+                if dest not in res["archivos_descargados"]:
+                    res["archivos_descargados"].append(dest)
+                if es_fallback_fc:
+                    log_pasos.append(f"📄 Factura de compra (fallback, sin Título/Cédula): {name}")
+                else:
                     log_pasos.append(f"📄 Título + Cédula encontrado: {name}")
-                    
-                    # Extraer Chasis, Motor, Marca y Modelo directamente del PDF
-                    datos_tit = extraer_datos_titulo_o_cedula(dest)
-                    res["chasis"] = datos_tit.get("chasis", "")
-                    res["motor"] = datos_tit.get("motor", "")
-                    res["marca"] = datos_tit.get("marca", "")
-                    res["modelo"] = datos_tit.get("modelo", "")
-                    if res["chasis"] or res["motor"]:
-                        log_pasos.append(f"🔢 Datos del Título: Chasis={res['chasis'] or '-'} | Motor={res['motor'] or '-'} | Marca={res['marca']} | Modelo={res['modelo']}")
-                    
-                    encontrado_titulo = True
-                    break
+
+                # Extraer Chasis, Motor, Marca y Modelo directamente del PDF (si aún faltan)
+                datos_tit = extraer_datos_titulo_o_cedula(dest)
+                if not res["chasis"] and datos_tit.get("chasis"):
+                    res["chasis"] = datos_tit["chasis"]
+                if not res["motor"] and datos_tit.get("motor"):
+                    res["motor"] = datos_tit["motor"]
+                if not res["marca"] and datos_tit.get("marca"):
+                    res["marca"] = datos_tit["marca"]
+                if not res["modelo"] and datos_tit.get("modelo"):
+                    res["modelo"] = datos_tit["modelo"]
+                if res["chasis"] or res["motor"]:
+                    log_pasos.append(f"🔢 Datos del documento: Chasis={res['chasis'] or '-'} | Motor={res['motor'] or '-'} | Marca={res['marca']} | Modelo={res['modelo']}")
+
+                encontrado_titulo = True
 
         if not encontrado_titulo:
             log_pasos.append("ℹ️ Título + Cédula no hallado en SharePoint.")

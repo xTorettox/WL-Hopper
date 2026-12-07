@@ -870,7 +870,7 @@ if check_password():
             c1, c2 = st.columns(2)
             bajar_cert = c1.checkbox("Descargar Certificados", value=True, disabled=is_exec)
             bajar_inf = c2.checkbox("Descargar Informes", value=False, disabled=is_exec)
-            buscar_lenor = st.checkbox("Buscar en Lenor (ID de Equipo + fallback Serie/Chasis)", value=True, disabled=is_exec, help="Consulta Lenor directamente por ID de equipo (sin depender de SharePoint) y usa Serie/Chasis/Motor como respaldo, validando el interno en el PDF.")
+            buscar_lenor = True  # Lenor se consulta automáticamente al igual que Worklift y Bureau Veritas
             
             # Control de Acceso por Perfil: Descarga de Documentación Completa
             usuario_logeado = st.session_state.get("logged_user", "")
@@ -1003,6 +1003,13 @@ if check_password():
             
         texto_internos = st.text_area("Revisá o pegá los internos acá:", height=115, placeholder="E040230, 3797...", key="texto_area", disabled=is_exec)
         btn_run = st.button("🚀 COMENZAR PROCESO", use_container_width=True, disabled=is_exec)
+        btn_stop = False
+        if is_exec:
+            btn_stop = st.button("🛑 INTERRUMPIR PROCESO", type="secondary", use_container_width=True, key="btn_stop_proceso")
+            if btn_stop:
+                st.session_state.ejecutando = False
+                st.session_state.log_history.append("🛑 Proceso interrumpido manualmente por el usuario.")
+                st.rerun()
 
     
     with col_right:
@@ -1079,7 +1086,7 @@ if check_password():
                 "--- PARÁMETROS ---",
                 f"Descargar certificados: {si_no(bajar_cert)}",
                 f"Descargar informes de inspección: {si_no(bajar_inf)}",
-                f"Buscar en Lenor: {si_no(buscar_lenor)}",
+                "Proveedores de certificación: Worklift + Bureau Veritas + Lenor (automático)",
                 f"Documentación completa (SharePoint): {si_no(buscar_sp)}",
                 f"Modo vencimiento semestral: {si_no(es_semestral)}",
                 "------------------",
@@ -1227,6 +1234,22 @@ if check_password():
                         )
 
                 # --- 5. VALIDACIÓN DE SERVICIOS DISPONIBLES ---
+                proveedores_fallidos = []
+                if not exito_wl_login:
+                    motivo_wl = "error de acceso/credenciales" if (wl_usr and wl_pass) else "sin credenciales configuradas"
+                    proveedores_fallidos.append(f"Worklift ({motivo_wl})")
+                if not exito_bv_login:
+                    motivo_bv = "error de acceso/credenciales" if (bv_usr and bv_pw) else "sin credenciales configuradas"
+                    proveedores_fallidos.append(f"Bureau Veritas ({motivo_bv})")
+                if not exito_lenor_login:
+                    proveedores_fallidos.append("Lenor (error de acceso)")
+                if buscar_sp and not sp_bot:
+                    proveedores_fallidos.append("SharePoint (no disponible)")
+                aviso_proveedores = (
+                    f"⚠️ No se consultó: {', '.join(proveedores_fallidos)}. Verificar manualmente."
+                    if proveedores_fallidos else ""
+                )
+
                 if not exito_wl_login and not exito_bv_login and not exito_lenor_login and not sp_bot:
                     st.session_state.log_history.append("❌ ERROR: Ninguno de los servicios (Worklift, Bureau Veritas, Lenor, SharePoint) está disponible.")
                     log_dbg("ERROR CRÍTICO: Ningún servicio disponible.")
@@ -1623,6 +1646,11 @@ if check_password():
                                 res['accion_final'] = "Coordinar recertificación urgente"
 
                         # --- IMPRESIÓN DEL LOG LIMPIO PARA EL USUARIO ---
+                        if aviso_proveedores:
+                            obs_actual = str(res.get('obs_final') or '').strip()
+                            if aviso_proveedores not in obs_actual:
+                                res['obs_final'] = f"{obs_actual} | {aviso_proveedores}" if obs_actual and obs_actual != "-" else aviso_proveedores
+
                         if buscar_sp and sp_bot:
                             n_sp_files = len(sp_res.get("archivos_descargados", []))
                             if n_sp_files > 0:
@@ -1636,14 +1664,20 @@ if check_password():
                         st.session_state.log_history.append(f"Proveedor: {prov_mostrar}")
                         if res.get("marca") or res.get("modelo"):
                             st.session_state.log_history.append(f"Equipo: {res.get('marca', '-')} {res.get('modelo', '-')}".strip())
-                        
-                        desc_inf = " (descargado)" if res.get('inf') == "SI" else ""
+
+                        archivos_existentes_eq = [os.path.basename(p) for p in res.get("archivos_descargados", []) if os.path.exists(p)]
+                        inf_realmente_descargado = bool(bajar_inf and any("INFORME" in fn.upper() or "_TRF" in fn.upper() or "TRF." in fn.upper() for fn in archivos_existentes_eq))
+                        cert_realmente_descargado = bool(bajar_cert and any("CERTIFICADO" in fn.upper() or "_CERT" in fn.upper() or "CR." in fn.upper() for fn in archivos_existentes_eq))
+                        res['inf'] = "SI" if inf_realmente_descargado else "NO"
+                        res['cert'] = "SI" if cert_realmente_descargado else "NO"
+
+                        desc_inf = " (descargado)" if inf_realmente_descargado else ""
                         st.session_state.log_history.append(f"Última Inspección: {res.get('insp')}{desc_inf}")
-                        
-                        desc_cert = " (descargado)" if res.get('cert') == "SI" else ""
+
+                        desc_cert = " (descargado)" if cert_realmente_descargado else ""
                         status_tag = f" ({res.get('status', 'VIGENTE')})"
                         st.session_state.log_history.append(f"Último Certificado: {res.get('venc_real', res.get('venc'))}{desc_cert}{status_tag}")
-                        
+
                         # Cálculo de vigencia
                         v_dt = get_dt(res.get('venc'))
                         hoy = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -1656,10 +1690,12 @@ if check_password():
                         else:
                             dias_str = "sin registro"
                         st.session_state.log_history.append(f"Días de vigencia: {dias_str}")
-                        
+
                         accion_val = res.get('accion_final')
                         if accion_val and str(accion_val).strip() not in ["-", "None", "null"]:
                             st.session_state.log_history.append(f"Comentarios: {accion_val}")
+                        if aviso_proveedores:
+                            st.session_state.log_history.append(aviso_proveedores)
                             
                         # Conservar únicamente advertencias OCR del ganador (nunca sugerencias obsoletas de proveedores perdedores)
                         for log_line in res.get('log', []):
@@ -1809,12 +1845,23 @@ if check_password():
             st.rerun()
                 
     st.divider()
-    
+
+    # Vista previa editable del Excel + resumen, checklist y vista previa de archivos
+    df_para_excel = st.session_state.df_excel
+    selected_zip_files = None
+    if st.session_state.proceso_completo and st.session_state.df_excel is not None:
+        from preview_panel import render_preview_and_selection_panel
+        df_para_excel, selected_zip_files = render_preview_and_selection_panel(
+            st.session_state.df_excel,
+            temp_dir="descargas_temp"
+        )
+        st.divider()
+
     # Preparar el archivo Excel
     excel_buffer = BytesIO()
-    if st.session_state.proceso_completo and st.session_state.df_excel is not None:
+    if st.session_state.proceso_completo and df_para_excel is not None and not df_para_excel.empty:
         with pd.ExcelWriter(excel_buffer, engine='openpyxl') as writer:
-            st.session_state.df_excel.to_excel(writer, index=False, sheet_name='Reporte')
+            df_para_excel.to_excel(writer, index=False, sheet_name='Reporte')
             
             # Formato Condicional y Ancho de Columnas
             worksheet = writer.sheets['Reporte']
@@ -2012,20 +2059,30 @@ if check_password():
     
     with dcol3:
         z_buf = BytesIO()
+        zip_tiene_archivos = False
         if st.session_state.proceso_completo and st.session_state.hay_archivos:
             with zipfile.ZipFile(z_buf, "a", zipfile.ZIP_DEFLATED, False) as zf:
-                for r, d, files in os.walk("descargas_temp"):
-                    for f in files: zf.write(os.path.join(r, f), f)
+                if selected_zip_files is not None:
+                    for fp in selected_zip_files:
+                        if os.path.isfile(fp):
+                            zf.write(fp, os.path.basename(fp))
+                            zip_tiene_archivos = True
+                else:
+                    for r, d, files in os.walk("descargas_temp"):
+                        for f in files:
+                            zf.write(os.path.join(r, f), f)
+                            zip_tiene_archivos = True
         
         safe_zip = nombre_zip.strip() if nombre_zip.strip() else "certificados"
         if safe_zip.endswith(".xlsx"): safe_zip = safe_zip[:-5]
         if not safe_zip.endswith(".zip"): safe_zip += ".zip"
         
+        zip_label = f"📂 Descargar ZIP ({len(selected_zip_files)} arch.)" if selected_zip_files is not None else "📂 Descargar Archivo ZIP"
         st.download_button(
-            "📂 Descargar Archivo ZIP", 
+            zip_label, 
             data=z_buf.getvalue(), 
             file_name=safe_zip, 
-            disabled=not (st.session_state.proceso_completo and st.session_state.hay_archivos), 
+            disabled=not (st.session_state.proceso_completo and zip_tiene_archivos), 
             use_container_width=True
         )
         
