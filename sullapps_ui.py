@@ -468,20 +468,154 @@ def _inject_activity_heartbeat() -> None:
         pass
 
 
+def get_sullapps_theme() -> str:
+    """
+    Lee el tema visual preferido (`sso_theme=dark|light`) enviado por SullApps Hub
+    y lo persiste en `st.session_state["_sullapps_theme"]`.
+    """
+    try:
+        qp_theme = str(st.query_params.get("sso_theme", "")).strip().lower()
+        if qp_theme in ("dark", "light"):
+            st.session_state["_sullapps_theme"] = qp_theme
+    except Exception:
+        pass
+    theme = str(st.session_state.get("_sullapps_theme", "light")).strip().lower()
+    return "dark" if theme == "dark" else "light"
+
+
 def inject_custom_css() -> None:
     """
     Polishes cards, buttons, tabs, tables, and form controls to match Sullair Enterprise style,
-    hides redundant Streamlit default headers/footers, and activates the parent idle heartbeat.
+    hides redundant Streamlit default headers/footers, activates the parent idle heartbeat,
+    and applies SullApps Dark Mode whenever the user has selected `theme_preference = 'dark'`.
     """
     _inject_activity_heartbeat()
-    st.markdown(
+    is_dark = get_sullapps_theme() == "dark"
+    dark_css = (
         """
+        /* =====================================================================
+           SULLAPPS GLOBAL DARK MODE (Sincronizado desde Perfil SullApps)
+           ===================================================================== */
+        :root {
+            --sullapps-green: #10B981;
+            --sullapps-green-hover: #059669;
+            --sullapps-green-soft: rgba(16, 185, 129, 0.16);
+            --sullapps-bg: #0B1220;
+            --sullapps-surface: #111827;
+            --sullapps-text: #F1F5F9;
+            --sullapps-border: #1F2937;
+            color-scheme: dark;
+        }
+        html, body, .stApp,
+        [data-testid="stAppViewContainer"],
+        [data-testid="stMain"],
+        [data-testid="stBottom"],
+        [data-testid="stBottomBlockContainer"] {
+            background-color: #0B1220 !important;
+            color: #F1F5F9 !important;
+        }
+        section[data-testid="stSidebar"],
+        section[data-testid="stSidebar"] > div {
+            background-color: #111827 !important;
+            border-right: 1px solid #1F2937 !important;
+            color: #F1F5F9 !important;
+        }
+        [data-testid="collapsedControl"],
+        [data-testid="stSidebarCollapsedControl"],
+        [data-testid="stExpandSidebarButton"] {
+            background: #111827 !important;
+            border-color: #10B981 !important;
+            color: #10B981 !important;
+        }
+        [data-testid="collapsedControl"] svg,
+        [data-testid="stSidebarCollapsedControl"] svg,
+        [data-testid="stExpandSidebarButton"] svg,
+        [data-testid="stSidebarCollapseButton"] svg {
+            fill: #10B981 !important;
+            color: #10B981 !important;
+        }
+        h1, h2, h3, h4, h5, h6,
+        .stMarkdown, .stMarkdown p, .stMarkdown li, .stMarkdown span,
+        label, [data-testid="stWidgetLabel"], [data-testid="stMetricValue"],
+        [data-testid="stMetricLabel"], .stRadio label, .stCheckbox label {
+            color: #F1F5F9 !important;
+        }
+        [data-testid="stCaptionContainer"], small, .stCaption {
+            color: #94A3B8 !important;
+        }
+        [data-testid="stMetric"],
+        [data-testid="stForm"],
+        [data-testid="stExpander"],
+        [data-testid="stExpanderDetails"],
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #111827 !important;
+            border-color: #1F2937 !important;
+            color: #F1F5F9 !important;
+        }
+        [data-testid="stExpander"] summary {
+            background-color: #111827 !important;
+            color: #F1F5F9 !important;
+        }
+        input, textarea, select,
+        [data-baseweb="input"],
+        [data-baseweb="input"] input,
+        [data-baseweb="textarea"],
+        [data-baseweb="textarea"] textarea,
+        [data-baseweb="select"] > div,
+        [data-baseweb="popover"],
+        [role="listbox"],
+        ul[role="listbox"] li {
+            background-color: #0F172A !important;
+            color: #F1F5F9 !important;
+            border-color: #334155 !important;
+        }
+        button[kind="secondary"],
+        button[data-testid="stBaseButton-secondary"],
+        button[data-testid="baseButton-secondary"] {
+            background-color: #1E293B !important;
+            color: #F1F5F9 !important;
+            border-color: #334155 !important;
+        }
+        button[kind="secondary"]:hover,
+        button[data-testid="stBaseButton-secondary"]:hover,
+        button[data-testid="baseButton-secondary"]:hover {
+            background-color: #0F172A !important;
+            border-color: #10B981 !important;
+            color: #34D399 !important;
+        }
+        .stTabs [data-baseweb="tab-list"] {
+            border-bottom-color: #1F2937 !important;
+        }
+        .stTabs [data-baseweb="tab"] {
+            color: #94A3B8 !important;
+        }
+        .stTabs [aria-selected="true"] {
+            color: #34D399 !important;
+            border-bottom-color: #10B981 !important;
+            background-color: rgba(16, 185, 129, 0.14) !important;
+        }
+        [data-testid="stDataFrame"],
+        [data-testid="stTable"] {
+            border-color: #334155 !important;
+            background-color: #111827 !important;
+        }
+        [data-testid="stFileUploaderDropzone"] {
+            background-color: #0F172A !important;
+            border-color: #334155 !important;
+            color: #CBD5E1 !important;
+        }
+        """
+        if is_dark
+        else ""
+    )
+    st.markdown(
+        f"""
         <style>
         /* =====================================================================
            SULLAPPS SUITE - ENTERPRISE STREAMLIT THEME & UI POLISH
            Primary: #006837 | Surface: #FFFFFF | Background: #F8F9FA
            ===================================================================== */
-        :root {
+        :root {{
             --sullapps-green: #006837;
             --sullapps-green-hover: #004D26;
             --sullapps-green-soft: #E6F4EA;
@@ -489,7 +623,7 @@ def inject_custom_css() -> None:
             --sullapps-surface: #FFFFFF;
             --sullapps-text: #1F2937;
             --sullapps-border: #E5E7EB;
-        }
+        }}
 
         /* Hide redundant Streamlit chrome (footer, deploy button, menu, decoration bar) */
         #MainMenu,
@@ -498,30 +632,30 @@ def inject_custom_css() -> None:
         [data-testid="stDecoration"],
         .stDeployButton,
         [data-testid="stAppDeployButton"],
-        [data-testid="stToolbarActions"] {
+        [data-testid="stToolbarActions"] {{
             display: none !important;
-        }
+        }}
 
         /* Keep header minimal & transparent while guaranteeing sidebar toggle stays visible & clickable on desktop & mobile */
-        header[data-testid="stHeader"] {
+        header[data-testid="stHeader"] {{
             background: transparent !important;
             height: 2.85rem !important;
             pointer-events: none !important;
             z-index: 999990 !important;
-        }
+        }}
         header[data-testid="stHeader"] [data-testid="stToolbar"],
         [data-testid="collapsedControl"],
         [data-testid="stSidebarCollapsedControl"],
         [data-testid="stExpandSidebarButton"],
-        [data-testid="stSidebarCollapseButton"] {
+        [data-testid="stSidebarCollapseButton"] {{
             pointer-events: auto !important;
             visibility: visible !important;
             opacity: 1 !important;
             z-index: 999999 !important;
-        }
+        }}
         [data-testid="collapsedControl"],
         [data-testid="stSidebarCollapsedControl"],
-        [data-testid="stExpandSidebarButton"] {
+        [data-testid="stExpandSidebarButton"] {{
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
@@ -535,44 +669,44 @@ def inject_custom_css() -> None:
             color: #006837 !important;
             min-width: 2.35rem !important;
             min-height: 2.35rem !important;
-        }
+        }}
         header[data-testid="stHeader"] button,
         [data-testid="collapsedControl"] button,
         [data-testid="stSidebarCollapsedControl"] button,
         [data-testid="stExpandSidebarButton"] button,
-        [data-testid="stSidebarCollapseButton"] button {
+        [data-testid="stSidebarCollapseButton"] button {{
             pointer-events: auto !important;
             visibility: visible !important;
             opacity: 1 !important;
             color: #006837 !important;
-        }
+        }}
         [data-testid="collapsedControl"] svg,
         [data-testid="stSidebarCollapsedControl"] svg,
         [data-testid="stExpandSidebarButton"] svg,
-        [data-testid="stSidebarCollapseButton"] svg {
+        [data-testid="stSidebarCollapseButton"] svg {{
             fill: #006837 !important;
             color: #006837 !important;
-        }
+        }}
 
         /* Clean container spacing for embedded & full-screen views */
-        .block-container {
+        .block-container {{
             padding-top: 1.75rem !important;
             padding-bottom: 2.5rem !important;
-        }
-        @media (max-width: 768px) {
-            .block-container {
+        }}
+        @media (max-width: 768px) {{
+            .block-container {{
                 padding-top: 3.35rem !important;
                 padding-left: 0.85rem !important;
                 padding-right: 0.85rem !important;
                 padding-bottom: 2.25rem !important;
-            }
-        }
+            }}
+        }}
 
         /* Primary Action Buttons */
         button[kind="primary"],
         button[data-testid="stBaseButton-primary"],
         button[data-testid="baseButton-primary"],
-        .stFormSubmitButton > button[kind="primary"] {
+        .stFormSubmitButton > button[kind="primary"] {{
             background: linear-gradient(135deg, #006837 0%, #00522B 100%) !important;
             border-color: #006837 !important;
             color: #FFFFFF !important;
@@ -580,79 +714,80 @@ def inject_custom_css() -> None:
             border-radius: 10px !important;
             box-shadow: 0 3px 10px rgba(0, 104, 55, 0.18) !important;
             transition: all 0.18s ease !important;
-        }
+        }}
 
         button[kind="primary"]:hover,
         button[data-testid="stBaseButton-primary"]:hover,
-        button[data-testid="baseButton-primary"]:hover {
+        button[data-testid="baseButton-primary"]:hover {{
             background: linear-gradient(135deg, #00522B 0%, #003D20 100%) !important;
             border-color: #004D26 !important;
             transform: translateY(-1px) !important;
             box-shadow: 0 6px 14px rgba(0, 104, 55, 0.25) !important;
-        }
+        }}
 
         /* Secondary Action Buttons */
         button[kind="secondary"],
         button[data-testid="stBaseButton-secondary"],
-        button[data-testid="baseButton-secondary"] {
+        button[data-testid="baseButton-secondary"] {{
             border-radius: 10px !important;
             font-weight: 600 !important;
             border: 1px solid #D1D5DB !important;
             transition: all 0.18s ease !important;
-        }
+        }}
 
         button[kind="secondary"]:hover,
         button[data-testid="stBaseButton-secondary"]:hover,
-        button[data-testid="baseButton-secondary"]:hover {
+        button[data-testid="baseButton-secondary"]:hover {{
             border-color: #006837 !important;
             color: #006837 !important;
             background-color: #F0FDF4 !important;
-        }
+        }}
 
         /* Metric Cards, Expanders & Form Containers */
         [data-testid="stMetric"],
         [data-testid="stForm"],
-        [data-testid="stExpander"] {
+        [data-testid="stExpander"] {{
             background-color: #FFFFFF !important;
             border: 1px solid #E5E7EB !important;
             border-radius: 12px !important;
             box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04) !important;
-        }
+        }}
 
-        [data-testid="stMetric"] {
+        [data-testid="stMetric"] {{
             padding: 14px 18px !important;
-        }
+        }}
 
         /* Tabs Styling */
-        .stTabs [data-baseweb="tab-list"] {
+        .stTabs [data-baseweb="tab-list"] {{
             gap: 8px;
             border-bottom: 2px solid #E5E7EB;
-        }
+        }}
 
-        .stTabs [data-baseweb="tab"] {
+        .stTabs [data-baseweb="tab"] {{
             border-radius: 8px 8px 0 0 !important;
             padding: 8px 16px !important;
             font-weight: 600 !important;
-        }
+        }}
 
-        .stTabs [aria-selected="true"] {
+        .stTabs [aria-selected="true"] {{
             color: #006837 !important;
             border-bottom-color: #006837 !important;
             background-color: #F0FDF4 !important;
-        }
+        }}
 
         /* Sidebar Polish */
-        section[data-testid="stSidebar"] {
+        section[data-testid="stSidebar"] {{
             background-color: #FFFFFF !important;
             border-right: 1px solid #E5E7EB !important;
-        }
+        }}
 
         /* Dataframes & Tables */
-        [data-testid="stDataFrame"] {
+        [data-testid="stDataFrame"] {{
             border-radius: 10px !important;
             overflow: hidden !important;
             border: 1px solid #E5E7EB !important;
-        }
+        }}
+        {dark_css}
         </style>
         """,
         unsafe_allow_html=True,
