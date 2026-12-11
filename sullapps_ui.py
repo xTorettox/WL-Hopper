@@ -558,14 +558,70 @@ def inject_custom_css() -> None:
         }
         input, textarea, select,
         [data-baseweb="input"],
+        [data-baseweb="input"] > div,
         [data-baseweb="input"] input,
+        [data-baseweb="base-input"],
+        [data-baseweb="base-input"] input,
         [data-baseweb="textarea"],
         [data-baseweb="textarea"] textarea,
+        [data-baseweb="select"],
         [data-baseweb="select"] > div,
+        [data-baseweb="select"] > div > div,
+        [data-baseweb="select"] input,
         [data-baseweb="popover"],
+        [data-baseweb="popover"] > div,
+        [data-baseweb="menu"],
         [role="listbox"],
-        ul[role="listbox"] li {
+        ul[role="listbox"],
+        ul[role="listbox"] li,
+        [role="option"] {
             background-color: #0F172A !important;
+            color: #F1F5F9 !important;
+            border-color: #334155 !important;
+        }
+        [data-baseweb="select"] *,
+        [data-baseweb="popover"] *,
+        [data-baseweb="menu"] *,
+        ul[role="listbox"] li *,
+        [role="option"] * {
+            color: #F1F5F9 !important;
+        }
+        [data-baseweb="select"] svg,
+        [data-baseweb="popover"] svg,
+        [data-baseweb="input"] svg,
+        [data-testid="stExpander"] summary svg {
+            fill: #CBD5E1 !important;
+            color: #CBD5E1 !important;
+        }
+        input::placeholder,
+        textarea::placeholder,
+        [data-baseweb="select"] input::placeholder {
+            color: #94A3B8 !important;
+            opacity: 1 !important;
+        }
+        ul[role="listbox"] li:hover,
+        [role="option"]:hover,
+        ul[role="listbox"] li[aria-selected="true"],
+        [role="option"][aria-selected="true"] {
+            background-color: #1E293B !important;
+            color: #FFFFFF !important;
+        }
+        ul[role="listbox"] li[aria-selected="true"] *,
+        [role="option"][aria-selected="true"] * {
+            color: #6EE7B7 !important;
+            font-weight: 700 !important;
+        }
+        [data-baseweb="tag"] {
+            background-color: #064E3B !important;
+            color: #ECFDF5 !important;
+            border: 1px solid #10B981 !important;
+        }
+        [data-baseweb="tag"] * {
+            color: #ECFDF5 !important;
+        }
+        button[data-testid="stNumberInputStepDown"],
+        button[data-testid="stNumberInputStepUp"] {
+            background-color: #1E293B !important;
             color: #F1F5F9 !important;
             border-color: #334155 !important;
         }
